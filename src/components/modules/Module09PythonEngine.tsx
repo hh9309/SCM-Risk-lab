@@ -1,6 +1,15 @@
 import React, {useCallback, useEffect, useState} from 'react';
 import {Check, Copy, Download, Play, RefreshCw, Terminal} from 'lucide-react';
 import {CaseStudy, MonteCarloResult, SimulationParams} from '../../types/risk';
+import {
+  PythonRunOutput,
+  SerializedFigure,
+  PlotBarSeries,
+  PlotHistSeries,
+  PlotLineSeries,
+  ensurePythonRuntime,
+  runPythonInBrowser,
+} from '../../lib/pythonRuntime';
 
 interface Module09PythonEngineProps {
   caseStudy: CaseStudy;
@@ -10,57 +19,6 @@ interface Module09PythonEngineProps {
 }
 
 type ScriptId = 'var_cvar' | 'safety_stock' | 'eigen_cascade' | 'sensitivity_scan';
-
-interface PlotLineSeries {
-  type: 'line';
-  x: number[];
-  y: number[];
-  label: string;
-  color: string;
-  dashed?: boolean;
-}
-
-interface PlotBarSeries {
-  type: 'bar';
-  labels: string[];
-  values: number[];
-  label: string;
-  color: string;
-}
-
-interface PlotHistSeries {
-  type: 'hist';
-  counts: number[];
-  edges: number[];
-  label: string;
-  color: string;
-}
-
-type PlotSeries = PlotLineSeries | PlotBarSeries | PlotHistSeries;
-
-interface PlotVLine {
-  x: number;
-  label: string;
-  color: string;
-  dashed?: boolean;
-}
-
-interface SerializedFigure {
-  title: string;
-  xlabel: string;
-  ylabel: string;
-  series: PlotSeries[];
-  vlines: PlotVLine[];
-  hasLegend: boolean;
-}
-
-interface PythonRunOutput {
-  stdout: string;
-  stderr: string;
-  figures: SerializedFigure[];
-  exitCode: number;
-  durationMs: number;
-}
 
 interface PythonEnvStatus {
   available: boolean;
@@ -524,32 +482,32 @@ export const Module09PythonEngine: React.FC<Module09PythonEngineProps> = ({
   const [envStatus, setEnvStatus] = useState<PythonEnvStatus | null>(null);
 
   useEffect(() => {
-    fetch('/api/python/status')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (data) setEnvStatus(data);
+    let cancelled = false;
+    ensurePythonRuntime()
+      .then((py) => {
+        if (!cancelled) {
+          setEnvStatus({available: true, version: py.version, source: '浏览器内置 Pyodide'});
+        }
       })
       .catch(() => {
-        setEnvStatus({available: false, version: null, source: null});
+        if (!cancelled) {
+          setEnvStatus({available: false, version: null, source: null});
+        }
       });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const executeCode = useCallback(async (sourceCode: string) => {
     setRunning(true);
     setRunError(null);
     try {
-      const resp = await fetch('/api/python/run', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({code: sourceCode}),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        throw new Error(data.error || '代码运行失败');
-      }
+      const data = await runPythonInBrowser(sourceCode);
       setOutput(data);
     } catch (err: unknown) {
-      setRunError(err instanceof Error ? err.message : 'Python 执行服务连接失败');
+      setRunError(err instanceof Error ? err.message : 'Python 运行时加载失败');
+      setOutput(null);
     } finally {
       setRunning(false);
     }
@@ -632,10 +590,10 @@ export const Module09PythonEngine: React.FC<Module09PythonEngineProps> = ({
               />
               <span className="text-slate-500">
                 {envStatus === null
-                  ? '正在检测 Python 运行环境...'
+                  ? '正在加载浏览器内置 Python 运行时（首次需下载约 10MB，请稍候）...'
                   : envStatus.available
-                  ? `运行环境就绪：${envStatus.version}（${envStatus.source}）`
-                  : '未检测到 Python 运行环境，请安装 Python 3 或使用项目内置运行时'}
+                  ? `运行环境就绪：${envStatus.version}（${envStatus.source}，无需后端服务）`
+                  : '浏览器内置 Python 运行时加载失败，请检查网络连接后刷新页面重试'}
               </span>
             </div>
           </div>
