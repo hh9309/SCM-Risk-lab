@@ -1,0 +1,6 @@
+{
+  "name": "供应链风险管理实验平台",
+  "description": "集供应链风险识别、量化评估、网络传导仿真、蒙特卡洛压力测试、韧性优化与AI决策于一体的交互实验平台。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
